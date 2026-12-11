@@ -20,16 +20,8 @@ struct ContentView: View {
                     Text("Clerk writes the transcript, finds who spoke when, then writes the summary.").foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .naming(let request):
-                SpeakerNamesView(
-                    speakers: request.speakers, participants: request.participants,
-                    suggestedNames: request.suggestedNames
-                ) { names in
-                    meeting.finishNaming(names)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .done(let url):
-                NotesView(url: url) { meeting.newMeeting() }
+            case .done(let finished):
+                NotesView(url: finished.folder, suggestedNames: finished.suggestedNames) { meeting.newMeeting() }
             }
         }
         .onChange(of: meeting.isRecording) { _, isRecording in setMeetingMode(isRecording) }

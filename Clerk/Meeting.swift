@@ -3,22 +3,18 @@ import os
 import FluidAudio
 import Observation
 
-/// One meeting at a time: prep → recording → processing → naming the speakers → done → prep.
+/// One meeting at a time: prep → recording → processing → done → prep.
 @MainActor @Observable
 final class Meeting {
     enum Stage: Equatable {
         case prep, recording, processing
-        case naming(NamingRequest)
-        case done(URL)
+        case done(Finished)
     }
 
-    /// The saved notes, and the numbered speakers in them.
-    struct NamingRequest: Equatable {
-        /// The meeting's folder.
-        let url: URL
-        let speakers: [SpeakerNamesView.Speaker]
-        let participants: [String]
-        /// Names from the taps in the panel, by label.
+    /// The meeting that Clerk just saved.
+    struct Finished: Equatable {
+        let folder: URL
+        /// Names from the taps in the panel, by label ("Speaker 1").
         let suggestedNames: [String: String]
     }
 
@@ -203,7 +199,7 @@ final class Meeting {
         }
     }
 
-    /// Writes the files at once, so they are never lost, then asks for the speakers' names.
+    /// Writes the files. The notes then ask for the speakers' names.
     private func save(_ notes: MeetingNotes, in folder: URL, suggestedNames: [String: String]) {
         do {
             try notes.summaryMarkdown.write(to: folder.appending(path: MeetingNotes.summaryFile), atomically: true, encoding: .utf8)
@@ -214,26 +210,7 @@ final class Meeting {
             stage = .prep
             return
         }
-        let speakers = notes.speakers.filter { $0 != FinalTranscript.me }.map { label in
-            SpeakerNamesView.Speaker(label: label, exampleTexts: SpeakerNamesView.exampleTexts(of: label, in: notes.lines))
-        }
-        stage = speakers.isEmpty
-            ? .done(folder)
-            : .naming(NamingRequest(
-                url: folder, speakers: speakers, participants: notes.participants, suggestedNames: suggestedNames))
-    }
-
-    /// Puts the names in the summary and the transcript. No names keeps the numbers.
-    func finishNaming(_ names: [String: String]) {
-        guard case .naming(let request) = stage else { return }
-        if !names.isEmpty {
-            for file in [MeetingNotes.summaryFile, MeetingNotes.transcriptFile] {
-                let url = request.url.appending(path: file)
-                guard let markdown = try? String(contentsOf: url, encoding: .utf8) else { continue }
-                try? MeetingNotes.renaming(markdown, names: names).write(to: url, atomically: true, encoding: .utf8)
-            }
-        }
-        stage = .done(request.url)
+        stage = .done(Finished(folder: folder, suggestedNames: suggestedNames))
     }
 
     /// The folder with the summary's title in its name. The same folder if there is no title or the move fails.

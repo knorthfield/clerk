@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// After a meeting: give names to "Speaker 1", "Speaker 2"… Pick a participant from Meeting Prep,
-/// or type a name. A participant you give to one speaker goes off the lists of the others.
-/// The file is already saved; Save puts the names in it.
+/// Give names to "Speaker 1", "Speaker 2"… Pick a participant from Meeting Prep, or type a name.
+/// A participant you give to one speaker goes off the lists of the others. Save puts the names in
+/// the meeting's files; a speaker with no name keeps the number.
 struct SpeakerNamesView: View {
-    struct Speaker: Identifiable, Equatable {
+    struct Speaker: Identifiable, Hashable {
         let label: String
         let exampleTexts: [String]
         var id: String { label }
@@ -13,7 +13,7 @@ struct SpeakerNamesView: View {
     let speakers: [Speaker]
     let participants: [String]
     let suggestedNames: [String: String]
-    let onDone: ([String: String]) -> Void
+    let onSave: ([String: String]) -> Void
     @State private var names: [String: String] = [:]
 
     /// Words that help you know the speaker: their three longest turns, in the sequence they said
@@ -33,7 +33,6 @@ struct SpeakerNamesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Who spoke?").font(.title2.bold())
             Text(participants.isEmpty
                  ? "Type a name for each speaker, or leave it empty to keep the number."
                  : "Pick a participant for each speaker, or type a name. Leave it empty to keep the number.")
@@ -68,14 +67,10 @@ struct SpeakerNamesView: View {
             }
             HStack {
                 Spacer()
-                Button("Skip") { onDone([:]) }
-                    .keyboardShortcut(.cancelAction)
-                Button("Save") { onDone(names) }
-                    .keyboardShortcut(.defaultAction)
+                Button("Save Names") { onSave(names) }
+                    .disabled(names.values.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty })
             }
         }
-        .padding(20)
-        .frame(width: 460)
         .onAppear { names = suggestedNames }
     }
 

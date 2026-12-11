@@ -1,25 +1,42 @@
 import SwiftUI
 
 /// The finished meeting notes, formatted: the summary, then the transcript. The files in the
-/// meeting's folder are the record; this reads them.
+/// meeting's folder are the record; this reads them. While the transcript has numbered speakers,
+/// "Who spoke?" is at the top.
 struct NotesView: View {
     /// The meeting's folder.
     let url: URL
+    /// The names from the taps in the panel, for the meeting that Clerk just recorded.
+    let suggestedNames: [String: String]?
     let newMeeting: () -> Void
     @State private var blocks: [NoteBlock] = []
+    @State private var speakers: [SpeakerNamesView.Speaker] = []
+    @State private var participants: [String] = []
+    @State private var isNaming: Bool
+
+    init(url: URL, suggestedNames: [String: String]? = nil, newMeeting: @escaping () -> Void) {
+        self.url = url
+        self.suggestedNames = suggestedNames
+        self.newMeeting = newMeeting
+        // Open for the meeting just recorded; one line for an older meeting.
+        _isNaming = State(initialValue: suggestedNames != nil)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
+                    if !speakers.isEmpty {
+                        whoSpoke
+                    }
                     ForEach(blocks.indices, id: \.self) { index in
                         BlockView(block: blocks[index])
                     }
+                    .textSelection(.enabled)
                 }
                 .frame(maxWidth: 720, alignment: .leading)
                 .frame(maxWidth: .infinity)
                 .padding(24)
-                .textSelection(.enabled)
             }
             Divider()
             HStack(spacing: 12) {
@@ -33,11 +50,44 @@ struct NotesView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
         }
-        .task(id: url) {
-            blocks = [MeetingNotes.summaryFile, MeetingNotes.transcriptFile].flatMap { file in
-                NoteBlock.blocks(of: (try? String(contentsOf: url.appending(path: file), encoding: .utf8)) ?? "")
+        .onAppear(perform: load)
+    }
+
+    private var whoSpoke: some View {
+        DisclosureGroup(isExpanded: $isNaming) {
+            SpeakerNamesView(
+                speakers: speakers, participants: participants, suggestedNames: suggestedNames ?? [:]
+            ) { names in
+                MeetingNotes.rename(in: url, names: names)
+                load()
+            }
+            // After Save, start again with the speakers that are left.
+            .id(speakers)
+            .padding(.top, 8)
+        } label: {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Who spoke?").font(.headline)
+                Text(speakers.count == 1 ? "1 speaker has no name" : "\(speakers.count) speakers have no name")
+                    .foregroundStyle(.secondary)
             }
         }
+        .padding(12)
+        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 10))
+    }
+
+    private func load() {
+        func text(of file: String) -> String {
+            (try? String(contentsOf: url.appending(path: file), encoding: .utf8)) ?? ""
+        }
+        let transcript = text(of: MeetingNotes.transcriptFile)
+        blocks = NoteBlock.blocks(of: text(of: MeetingNotes.summaryFile)) + NoteBlock.blocks(of: transcript)
+        let turns = MeetingNotes.turns(ofTranscript: transcript)
+        speakers = MeetingNotes.numberedSpeakers(in: turns).map { label in
+            SpeakerNamesView.Speaker(label: label, exampleTexts: SpeakerNamesView.exampleTexts(of: label, in: turns))
+        }
+        // A participant who has a turn already has their name in the transcript.
+        let named = Set(turns.map(\.speaker))
+        participants = MeetingNotes.participants(ofPrep: text(of: MeetingNotes.prepFile)).filter { !named.contains($0) }
     }
 }
 
