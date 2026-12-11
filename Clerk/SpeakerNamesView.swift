@@ -6,7 +6,7 @@ import SwiftUI
 struct SpeakerNamesView: View {
     struct Speaker: Identifiable, Equatable {
         let label: String
-        let firstWords: String
+        let exampleTexts: [String]
         var id: String { label }
     }
 
@@ -15,6 +15,15 @@ struct SpeakerNamesView: View {
     let suggestedNames: [String: String]
     let onDone: ([String: String]) -> Void
     @State private var names: [String: String] = [:]
+
+    /// Words that help you know the speaker: their three longest turns, in the sequence they said
+    /// them. A greeting such as "Morning." tells you nothing. Each text appears one time only.
+    static func exampleTexts(of label: String, in lines: [Line]) -> [String] {
+        var seen = Set<String>()
+        let turns = lines.filter { $0.speaker == label }.map(\.text).filter { seen.insert($0).inserted }
+        let longest = turns.indices.sorted { turns[$0].count > turns[$1].count }.prefix(3)
+        return longest.sorted().map { turns[$0] }
+    }
 
     /// The participants that no other speaker has.
     static func available(_ participants: [String], names: [String: String], for label: String) -> [String] {
@@ -52,7 +61,9 @@ struct SpeakerNamesView: View {
                             .disabled(choices.isEmpty && names[speaker.label, default: ""].isEmpty)
                         }
                     }
-                    Text("“\(speaker.firstWords)”").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    ForEach(speaker.exampleTexts, id: \.self) { text in
+                        Text("“\(text)”").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
                 }
             }
             HStack {

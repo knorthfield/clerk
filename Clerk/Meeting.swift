@@ -215,7 +215,7 @@ final class Meeting {
             return
         }
         let speakers = notes.speakers.filter { $0 != FinalTranscript.me }.map { label in
-            SpeakerNamesView.Speaker(label: label, firstWords: notes.lines.first { $0.speaker == label }?.text ?? "")
+            SpeakerNamesView.Speaker(label: label, exampleTexts: SpeakerNamesView.exampleTexts(of: label, in: notes.lines))
         }
         stage = speakers.isEmpty
             ? .done(folder)

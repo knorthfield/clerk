@@ -118,3 +118,22 @@ private func notes() -> MeetingNotes {
     // A speaker's own choice stays on its own list, so you can see it.
     #expect(SpeakerNamesView.available(participants, names: names, for: "Speaker 1") == ["Sarah", "Daniel", "Priya"])
 }
+
+@MainActor @Test func theExampleTextsOfASpeakerAreTheirThreeLongestTurnsInSequence() {
+    let lines = [
+        Line(speaker: "Speaker 1", start: 0, text: "Morning."),
+        Line(speaker: "Speaker 2", start: 1, text: "Hi."),
+        Line(speaker: "Speaker 1", start: 2, text: "I sent the budget to the board on Friday."),
+        Line(speaker: "Speaker 1", start: 3, text: "They will give us an answer before the end of the month."),
+        Line(speaker: "Speaker 2", start: 4, text: "That is good."),
+        Line(speaker: "Speaker 1", start: 5, text: "Yes, I think so."),
+        Line(speaker: "Speaker 2", start: 6, text: "Hi."),
+    ]
+    #expect(SpeakerNamesView.exampleTexts(of: "Speaker 1", in: lines) == [
+        "I sent the budget to the board on Friday.",
+        "They will give us an answer before the end of the month.",
+        "Yes, I think so.",
+    ])
+    #expect(SpeakerNamesView.exampleTexts(of: "Speaker 2", in: lines) == ["Hi.", "That is good."])
+    #expect(SpeakerNamesView.exampleTexts(of: "Speaker 3", in: lines) == [])
+}
