@@ -1,23 +1,48 @@
 import AVFoundation
 
+/// The clock of the audio buffers' host times, in seconds.
+enum AudioClock {
+    static var now: TimeInterval { AVAudioTime.seconds(forHostTime: mach_absolute_time()) }
+}
+
 /// Writes 16 kHz mono samples to a file as they arrive, so a crash does not lose the meeting.
+/// File time is meeting time: the transcript's times and the echo test compare the two tracks.
 final class TrackWriter: @unchecked Sendable {
+    /// A track this far behind the meeting's clock has lost sound.
+    private static let maximumDelay = 0.25
+
     let url: URL
     private let file: AVAudioFile
     private let lock = NSLock()
+    private var frameCount = 0
 
     init(url: URL) throws {
         self.url = url
         file = try AVAudioFile(forWriting: url, settings: Resampler.format.settings)
     }
 
-    func append(_ samples: [Float]) {
-        guard !samples.isEmpty,
-              let buffer = AVAudioPCMBuffer(pcmFormat: Resampler.format, frameCapacity: AVAudioFrameCount(samples.count))
+    /// `time`: when the source heard the first sample, in seconds from the start of the meeting.
+    func append(_ samples: [Float], heardAt time: TimeInterval) {
+        guard !samples.isEmpty else { return }
+        lock.withLock {
+            // The source gave no sound for some time: it started late, or macOS stopped the device for a
+            // moment (in one meeting the tap lost 2 s when the call started). Without silence for that
+            // time, all later sound is too early in the file. Like yogurt's `padTo`.
+            let missing = Int((time * Resampler.format.sampleRate).rounded()) - frameCount
+            if Double(missing) > Self.maximumDelay * Resampler.format.sampleRate {
+                write(Array(repeating: 0, count: missing))
+            }
+            write(samples)
+        }
+    }
+
+    private func write(_ samples: [Float]) {
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: Resampler.format, frameCapacity: AVAudioFrameCount(samples.count))
         else { return }
         buffer.frameLength = AVAudioFrameCount(samples.count)
         samples.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
-        lock.withLock { try? file.write(from: buffer) }
+        guard (try? file.write(from: buffer)) != nil else { return }
+        frameCount += samples.count
     }
 
     /// Writes the end of the file. Call after the last `append`.
@@ -54,9 +79,14 @@ final class TrackWriter: @unchecked Sendable {
     /// Reads a track back as 16 kHz mono samples.
     static func read(_ url: URL) throws -> [Float] {
         let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))
-        else { return [] }
-        try file.read(into: buffer)
-        return Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 65_536) else { return [] }
+        var samples: [Float] = []
+        // One call does not always give all the frames.
+        while file.framePosition < file.length {
+            try file.read(into: buffer)
+            guard buffer.frameLength > 0 else { break }
+            samples += UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+        }
+        return samples
     }
 }

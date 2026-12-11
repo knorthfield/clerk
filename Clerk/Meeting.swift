@@ -107,20 +107,21 @@ final class Meeting {
         let now = Date.now
         let folder = Self.newFolder(named: MeetingNotes.folderName(startedAt: now), in: OutputFolder.url)
         // The two sources start at different times (the first time, macOS asks for permission between
-        // them). Keep the audio of both only from the moment both run, so the two tracks have one clock.
+        // them). Keep the audio of both only from the moment both run, and write each buffer at its time
+        // from that moment, so the two tracks have one clock.
         let gate = Gate()
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let micTrack = try TrackWriter(url: folder.appending(path: "me.caf"))
             let othersTrack = try TrackWriter(url: folder.appending(path: "others.caf"))
-            try mic.start { samples in
-                guard gate.isOpen else { return }
-                micTrack.append(samples)
+            try mic.start { samples, time in
+                guard let openedAt = gate.openedAt else { return }
+                micTrack.append(samples, heardAt: time - openedAt)
             }
             do {
-                try systemAudio.start { samples in
-                    guard gate.isOpen else { return }
-                    othersTrack.append(samples)
+                try systemAudio.start { samples, time in
+                    guard let openedAt = gate.openedAt else { return }
+                    othersTrack.append(samples, heardAt: time - openedAt)
                 }
             } catch {
                 mic.stop()
@@ -279,9 +280,10 @@ final class Meeting {
 
 /// Closed until both audio sources run.
 private final class Gate: Sendable {
-    private let state = OSAllocatedUnfairLock(initialState: false)
+    private let state = OSAllocatedUnfairLock<TimeInterval?>(initialState: nil)
 
-    var isOpen: Bool { state.withLock { $0 } }
+    /// The time on `AudioClock` when the gate opened. Nil while it is closed.
+    var openedAt: TimeInterval? { state.withLock { $0 } }
 
-    func open() { state.withLock { $0 = true } }
+    func open() { state.withLock { $0 = AudioClock.now } }
 }

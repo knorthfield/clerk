@@ -9,8 +9,9 @@ final class SystemAudioTap: @unchecked Sendable {
     private var procID: AudioDeviceIOProcID?
     private let queue = DispatchQueue(label: "Clerk.SystemAudioTap", qos: .userInitiated)
 
-    /// `onSamples` gets each converted buffer on a background queue.
-    func start(onSamples: @escaping @Sendable ([Float]) -> Void) throws {
+    /// `onSamples` gets each converted buffer on a background queue, with the time on `AudioClock` when
+    /// the tap heard it.
+    func start(onSamples: @escaping @Sendable ([Float], TimeInterval) -> Void) throws {
         let description = CATapDescription(stereoGlobalTapButExcludeProcesses: [try Self.ownProcessObject()])
         description.uuid = UUID()
         description.muteBehavior = .unmuted
@@ -38,14 +39,15 @@ final class SystemAudioTap: @unchecked Sendable {
                 ]],
             ]
             try check(AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &deviceID))
-            try check(AudioDeviceCreateIOProcIDWithBlock(&procID, deviceID, queue) { _, input, _, _, _ in
+            try check(AudioDeviceCreateIOProcIDWithBlock(&procID, deviceID, queue) { _, input, inputTime, _, _ in
                 // The input also has the streams of the output device, if it has any (a headset's microphone).
                 // The tap's stream comes after them.
                 let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
                 guard let tapBuffer = buffers.last else { return }
                 var list = AudioBufferList(mNumberBuffers: 1, mBuffers: tapBuffer)
                 guard let buffer = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: &list) else { return }
-                onSamples(resampler.convert(buffer))
+                let hasHostTime = inputTime.pointee.mFlags.contains(.hostTimeValid)
+                onSamples(resampler.convert(buffer), hasHostTime ? AVAudioTime.seconds(forHostTime: inputTime.pointee.mHostTime) : AudioClock.now)
             })
             try check(AudioDeviceStart(deviceID, procID))
         } catch {

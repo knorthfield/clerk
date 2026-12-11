@@ -19,10 +19,29 @@ import Testing
     let samples = (0..<1600).map { Float($0) / 1600 }
     do {
         let writer = try TrackWriter(url: url)
-        writer.append(samples)
-        writer.append(samples)
+        writer.append(samples, heardAt: 0)
+        writer.append(samples, heardAt: 0.1)
+        writer.close()
     }
     let read = try TrackWriter.read(url)
     #expect(read.count == 3200)
     #expect(read[1599] == samples[1599])
+}
+
+@Test func trackWriterWritesSilenceForSoundThatTheSourceLost() throws {
+    let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID()).caf")
+    defer { try? FileManager.default.removeItem(at: url) }
+    let samples = [Float](repeating: 0.5, count: 1600)
+    let writer = try TrackWriter(url: url)
+    // The source starts 1 s late.
+    writer.append(samples, heardAt: 1)
+    // The usual small delay of a buffer adds no silence.
+    writer.append(samples, heardAt: 1.15)
+    // The source loses 2 s.
+    writer.append(samples, heardAt: 3.2)
+    writer.close()
+    let read = try TrackWriter.read(url)
+    #expect(read.count == 52_800)
+    #expect(read[15_999] == 0 && read[16_000] == 0.5)
+    #expect(read[19_199] == 0.5 && read[19_200] == 0 && read[51_199] == 0 && read[51_200] == 0.5)
 }
