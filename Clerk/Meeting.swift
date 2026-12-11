@@ -32,8 +32,6 @@ final class Meeting {
     private var modelState = ModelState.loading(0)
     private(set) var startedAt: Date?
     private(set) var lastError: String?
-    private(set) var micLevel: Float = 0
-    private(set) var othersLevel: Float = 0
     var talkingPoints: [TalkingPoint] = []
     /// The participants from Meeting Prep, to tap when one of them talks.
     private(set) var participants: [String] = []
@@ -115,18 +113,14 @@ final class Meeting {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let micTrack = try TrackWriter(url: folder.appending(path: "me.caf"))
             let othersTrack = try TrackWriter(url: folder.appending(path: "others.caf"))
-            try mic.start { [weak self] samples in
+            try mic.start { samples in
                 guard gate.isOpen else { return }
                 micTrack.append(samples)
-                let level = level(of: samples)
-                Task { @MainActor in self?.micLevel = level }
             }
             do {
-                try systemAudio.start { [weak self] samples in
+                try systemAudio.start { samples in
                     guard gate.isOpen else { return }
                     othersTrack.append(samples)
-                    let level = level(of: samples)
-                    Task { @MainActor in self?.othersLevel = level }
                 }
             } catch {
                 mic.stop()
@@ -151,8 +145,6 @@ final class Meeting {
         guard stage == .recording, case .ready(let models) = modelState, let folder else { return }
         mic.stop()
         systemAudio.stop()
-        micLevel = 0
-        othersLevel = 0
         stage = .processing
         let startedAt = startedAt ?? .now
         let duration = Date.now.timeIntervalSince(startedAt)

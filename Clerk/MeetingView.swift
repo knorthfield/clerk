@@ -1,17 +1,22 @@
 import SwiftUI
 
-/// One column: the controls on top, the talking points below.
+/// One column: the controls on top, the talking points below (if there are any).
 struct MeetingView: View {
     let meeting: Meeting
 
     var body: some View {
+        let hasTalkingPoints = !meeting.talkingPoints.isEmpty
         VStack(alignment: .leading, spacing: 12) {
             MeetingControls(meeting: meeting)
-            Divider()
-            TalkingPointsList(meeting: meeting)
+            if hasTalkingPoints {
+                Divider()
+                TalkingPointsList(meeting: meeting)
+            }
         }
         .padding(16)
-        .frame(width: MainWindow.panelSize.width, height: MainWindow.panelSize.height)
+        // With no talking points, the panel is only as high as the controls.
+        .frame(width: MainWindow.panelWidth, height: hasTalkingPoints ? MainWindow.panelHeightWithTalkingPoints : nil)
+        .fixedSize(horizontal: false, vertical: true)
         // Solid enough to read over any window, and still glass at the edge.
         .background(.thickMaterial, in: .rect(cornerRadius: 24))
         .glassEffect(.clear, in: .rect(cornerRadius: 24))
@@ -23,24 +28,18 @@ private struct MeetingControls: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Circle().fill(.red).frame(width: 8, height: 8)
-                if let startedAt = meeting.startedAt {
-                    Text(startedAt, style: .timer).monospacedDigit()
+            GlassEffectContainer {
+                HStack(spacing: 8) {
+                    RecordingIndicator(startedAt: meeting.startedAt)
+                    Spacer()
+                    // A borderless panel never becomes active, so system buttons look disabled. Draw it ourselves.
+                    Button { meeting.stop() } label: {
+                        Text("Stop").font(.callout.weight(.semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 14).padding(.vertical, 6)
+                            .glassEffect(.regular.tint(.red).interactive(), in: .capsule)
+                    }
+                    .buttonStyle(.plain)
                 }
-                Spacer()
-                // A borderless panel never becomes active, so system buttons look disabled. Draw it ourselves.
-                Button { meeting.stop() } label: {
-                    Text("Stop").font(.callout.weight(.semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 12).padding(.vertical, 4)
-                        .background(.red, in: .capsule)
-                }
-                .buttonStyle(.plain)
-            }
-            .font(.headline)
-            HStack(spacing: 16) {
-                LevelBar(label: "Me", level: meeting.micLevel)
-                LevelBar(label: "Others", level: meeting.othersLevel)
             }
             if !meeting.participants.isEmpty {
                 SpeakerButtons(meeting: meeting)
@@ -49,22 +48,56 @@ private struct MeetingControls: View {
     }
 }
 
-private struct LevelBar: View {
-    let label: String
-    let level: Float
+/// A Liquid Glass capsule with a red dot that breathes, and the time. The dot is a copy of the one in
+/// Stenographer's recording bubble.
+private struct RecordingIndicator: View {
+    let startedAt: Date?
+
+    private static let dotSize: CGFloat = 8
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(label).font(.caption).foregroundStyle(.secondary).fixedSize()
-            GeometryReader { geometry in
-                Capsule().fill(.quaternary)
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(.green).frame(width: geometry.size.width * CGFloat(level))
-                    }
+            dot
+            if let startedAt {
+                Text(startedAt, style: .timer).font(.headline).monospacedDigit()
             }
-            .frame(height: 4)
-            .animation(.linear(duration: 0.1), value: level)
         }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        // The panel behind is flat, so the glass needs a hairline and a dim layer to show.
+        .background { rim }
+        .background { Capsule().fill((colorScheme == .dark ? Color.black : .white).opacity(0.35)) }
+        .glassEffect(.regular, in: .capsule)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Recording")
+    }
+
+    /// One breath per 1.6 s, with a soft red glow on the glass.
+    private var dot: some View {
+        TimelineView(.animation(paused: reduceMotion)) { timeline in
+            let breath = reduceMotion ? 0.6 : (sin(timeline.date.timeIntervalSinceReferenceDate * 2 * .pi / 1.6) + 1) / 2
+            ZStack {
+                Circle().fill(.red)
+                    .frame(width: Self.dotSize * 2.2, height: Self.dotSize * 2.2)
+                    .blur(radius: Self.dotSize * 0.9)
+                    .scaleEffect(0.85 + 0.3 * breath)
+                    .opacity(0.035 + 0.085 * breath)
+                    .blendMode(.plusLighter)
+                Circle().fill(.red)
+                    .frame(width: Self.dotSize, height: Self.dotSize)
+                    .opacity(0.75 + 0.25 * breath)
+            }
+        }
+        .frame(width: Self.dotSize * 1.5, height: Self.dotSize * 1.5)
+    }
+
+    /// A hairline, brighter at the top (where light hits) and faint at the bottom.
+    private var rim: some View {
+        Capsule().strokeBorder(
+            LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.11), .white.opacity(0.22)],
+                           startPoint: .top, endPoint: .bottom),
+            lineWidth: 1)
     }
 }
 
@@ -105,14 +138,8 @@ private struct TalkingPointsList: View {
             HStack {
                 Text("Talking points").font(.headline)
                 Spacer()
-                if !meeting.talkingPoints.isEmpty {
-                    Text("\(covered.count) of \(meeting.talkingPoints.count)")
-                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                }
-            }
-            if meeting.talkingPoints.isEmpty {
-                Text("Add talking points in Meeting Prep. Click a point when you cover it.")
-                    .font(.callout).foregroundStyle(.secondary)
+                Text("\(covered.count) of \(meeting.talkingPoints.count)")
+                    .font(.caption).monospacedDigit().foregroundStyle(.secondary)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {

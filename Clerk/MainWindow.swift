@@ -6,16 +6,20 @@ import SwiftUI
 /// meeting it is a normal window again. The normal window and the panel each keep their own place.
 @MainActor
 final class MainWindow {
-    static let panelSize = NSSize(width: 360, height: 300)
+    static let panelWidth: CGFloat = 360
+    static let panelHeightWithTalkingPoints: CGFloat = 300
 
     private static let normalStyle: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
     private static let autosaveName = "MainWindow"
     private static let panelFrameKey = "MeetingPanelFrame"
+    private static let cameraGap: CGFloat = 8
 
     private let window: NSWindow
+    private let meeting: Meeting
     private var normalFrame: NSRect?
 
     init(meeting: Meeting, prep: Prep) {
+        self.meeting = meeting
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 760, height: 620),
             styleMask: Self.normalStyle,
@@ -53,7 +57,7 @@ final class MainWindow {
             window.backgroundColor = .clear
             window.isOpaque = false
             window.hasShadow = true
-            window.setFrame(savedPanelFrame ?? Self.frameUnderCamera, display: true)
+            window.setFrame(panelFrame, display: true)
             window.orderFrontRegardless()
         } else {
             UserDefaults.standard.set(NSStringFromRect(window.frame), forKey: Self.panelFrameKey)
@@ -72,18 +76,20 @@ final class MainWindow {
         }
     }
 
-    /// The panel's last place, if it is still on a screen.
-    private var savedPanelFrame: NSRect? {
-        guard let string = UserDefaults.standard.string(forKey: Self.panelFrameKey) else { return nil }
-        let frame = NSRectFromString(string)
-        guard NSScreen.screens.contains(where: { $0.visibleFrame.intersects(frame) }) else { return nil }
-        return NSRect(origin: frame.origin, size: Self.panelSize)
-    }
-
-    /// Top centre of the main screen (the built-in screen has the camera), just under the menu bar.
-    private static var frameUnderCamera: NSRect {
+    /// The panel keeps its top centre: its last place if that is still on a screen, else the top centre
+    /// of the main screen (the built-in screen has the camera), just under the menu bar. Its height
+    /// changes with its contents, and the top centre keeps it centred under the camera.
+    private var panelFrame: NSRect {
+        // Measure a copy of the view: the window's own view can still show the prep screen.
+        let size = NSHostingView(rootView: MeetingView(meeting: meeting)).fittingSize
         let visible = NSScreen.screens.first?.visibleFrame ?? .zero
-        return NSRect(x: visible.midX - panelSize.width / 2, y: visible.maxY - panelSize.height - 8,
-                      width: panelSize.width, height: panelSize.height)
+        var topCentre = NSPoint(x: visible.midX, y: visible.maxY - Self.cameraGap)
+        if let string = UserDefaults.standard.string(forKey: Self.panelFrameKey) {
+            let saved = NSRectFromString(string)
+            if NSScreen.screens.contains(where: { $0.visibleFrame.intersects(saved) }) {
+                topCentre = NSPoint(x: saved.midX, y: saved.maxY)
+            }
+        }
+        return NSRect(x: topCentre.x - size.width / 2, y: topCentre.y - size.height, width: size.width, height: size.height)
     }
 }
