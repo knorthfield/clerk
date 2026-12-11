@@ -3,12 +3,11 @@ import os
 import FluidAudio
 import Observation
 
-/// One meeting at a time: prep → recording → processing → done → prep.
+/// One meeting at a time: prep → recording → processing → prep. The saved meeting is in `finished`.
 @MainActor @Observable
 final class Meeting {
     enum Stage: Equatable {
         case prep, recording, processing
-        case done(Finished)
     }
 
     /// The meeting that Clerk just saved.
@@ -25,6 +24,8 @@ final class Meeting {
     }
 
     private(set) var stage = Stage.prep
+    /// The last meeting of this session, for the window to show.
+    private(set) var finished: Finished?
     private var modelState = ModelState.loading(0)
     private(set) var startedAt: Date?
     private(set) var lastError: String?
@@ -210,7 +211,13 @@ final class Meeting {
             stage = .prep
             return
         }
-        stage = .done(Finished(folder: folder, suggestedNames: suggestedNames))
+        self.folder = nil
+        participants = []
+        speakerMarks = []
+        talkingPoints = []
+        startedAt = nil
+        finished = Finished(folder: folder, suggestedNames: suggestedNames)
+        stage = .prep
     }
 
     /// The folder with the summary's title in its name. The same folder if there is no title or the move fails.
@@ -229,17 +236,6 @@ final class Meeting {
             number += 1
         }
         return folder
-    }
-
-    /// Back to the prep, which still has the last meeting's text.
-    func newMeeting() {
-        folder = nil
-        participants = []
-        speakerMarks = []
-        talkingPoints = []
-        startedAt = nil
-        lastError = nil
-        stage = .prep
     }
 
     /// You tapped a participant's name because they talk now.

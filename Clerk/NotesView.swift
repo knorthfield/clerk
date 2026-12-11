@@ -8,16 +8,14 @@ struct NotesView: View {
     let url: URL
     /// The names from the taps in the panel, for the meeting that Clerk just recorded.
     let suggestedNames: [String: String]?
-    let newMeeting: () -> Void
     @State private var blocks: [NoteBlock] = []
     @State private var speakers: [SpeakerNamesView.Speaker] = []
     @State private var participants: [String] = []
     @State private var isNaming: Bool
 
-    init(url: URL, suggestedNames: [String: String]? = nil, newMeeting: @escaping () -> Void) {
+    init(url: URL, suggestedNames: [String: String]? = nil) {
         self.url = url
         self.suggestedNames = suggestedNames
-        self.newMeeting = newMeeting
         // Open for the meeting just recorded; one line for an older meeting.
         _isNaming = State(initialValue: suggestedNames != nil)
     }
@@ -43,9 +41,6 @@ struct NotesView: View {
                 Button("Open Summary") { NSWorkspace.shared.open(url.appending(path: MeetingNotes.summaryFile)) }
                 Button("Show in Finder") { NSWorkspace.shared.open(url) }
                 Spacer()
-                Button("New Meeting", action: newMeeting)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut("n")
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -53,22 +48,32 @@ struct NotesView: View {
         .onAppear(perform: load)
     }
 
+    /// Click the heading to open or close it. (A `DisclosureGroup` opens only on its small arrow.)
     private var whoSpoke: some View {
-        DisclosureGroup(isExpanded: $isNaming) {
-            SpeakerNamesView(
-                speakers: speakers, participants: participants, suggestedNames: suggestedNames ?? [:]
-            ) { names in
-                MeetingNotes.rename(in: url, names: names)
-                load()
+        VStack(alignment: .leading, spacing: 12) {
+            Button { isNaming.toggle() } label: {
+                HStack(alignment: .firstTextBaseline) {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isNaming ? 90 : 0))
+                    Text("Who spoke?").font(.headline)
+                    Text(speakers.count == 1 ? "1 speaker has no name" : "\(speakers.count) speakers have no name")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .contentShape(.rect)
             }
-            // After Save, start again with the speakers that are left.
-            .id(speakers)
-            .padding(.top, 8)
-        } label: {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Who spoke?").font(.headline)
-                Text(speakers.count == 1 ? "1 speaker has no name" : "\(speakers.count) speakers have no name")
-                    .foregroundStyle(.secondary)
+            .buttonStyle(.plain)
+            .accessibilityValue(isNaming ? "Open" : "Closed")
+            if isNaming {
+                SpeakerNamesView(
+                    speakers: speakers, participants: participants, suggestedNames: suggestedNames ?? [:]
+                ) { names in
+                    MeetingNotes.rename(in: url, names: names)
+                    load()
+                }
+                // After Save, start again with the speakers that are left.
+                .id(speakers)
             }
         }
         .padding(12)

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Clerk's one window. For a meeting it becomes a small panel: on top of other windows, under the
+/// Clerk's one window: a sidebar with the meetings, and the prep or a meeting's notes. For a meeting it becomes a small panel: on top of other windows, under the
 /// camera (so you look at the camera when you read it), and hidden from screen sharing. After the
 /// meeting it is a normal window again. The normal window and the panel each keep their own place.
 @MainActor
@@ -9,7 +9,7 @@ final class MainWindow {
     static let panelWidth: CGFloat = 360
     static let panelHeightWithTalkingPoints: CGFloat = 300
 
-    private static let normalStyle: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
+    private static let normalStyle: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     private static let autosaveName = "MainWindow"
     private static let panelFrameKey = "MeetingPanelFrame"
     private static let cameraGap: CGFloat = 8
@@ -21,21 +21,21 @@ final class MainWindow {
     init(meeting: Meeting, prep: Prep) {
         self.meeting = meeting
         window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 760, height: 620),
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 620),
             styleMask: Self.normalStyle,
             backing: .buffered,
             defer: false
         )
         window.title = "Clerk"
         window.isReleasedWhenClosed = false
-        window.contentMinSize = NSSize(width: 520, height: 400)
+        window.contentMinSize = NSSize(width: 720, height: 400)
         let root = ContentView(meeting: meeting, prep: prep) { [weak self] isMeeting in self?.setMeetingMode(isMeeting) }
         let host = NSHostingController(rootView: root)
         // Never `.preferredContentSize`: on macOS 26 it can recurse and crash.
         host.sizingOptions = []
         window.contentViewController = host
         // Setting the view controller sizes the window to its smallest size: set the first size again.
-        window.setContentSize(NSSize(width: 760, height: 620))
+        window.setContentSize(NSSize(width: 900, height: 620))
         if !window.setFrameUsingName(Self.autosaveName) { window.center() }
         window.setFrameAutosaveName(Self.autosaveName)
     }
