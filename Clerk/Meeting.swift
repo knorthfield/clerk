@@ -172,7 +172,9 @@ final class Meeting {
                     lastError = "Speaker separation failed: \(error.localizedDescription)"
                 }
             }
-            let transcript = FinalTranscript.lines(chunks: chunks, otherSpeakers: segments)
+            // Before the compression: it replaces the files.
+            let echo = try? await Echo.between(mic: urls[0], others: urls[1])
+            let transcript = FinalTranscript.lines(chunks: chunks, otherSpeakers: segments, echo: echo)
             notes.lines = transcript.lines
             let suggestedNames = FinalTranscript.suggestedNames(
                 marks: speakerMarks, segments: segments, labels: transcript.labels)
