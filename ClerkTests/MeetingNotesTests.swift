@@ -137,3 +137,37 @@ private func notes() -> MeetingNotes {
     #expect(SpeakerNamesView.exampleTexts(of: "Speaker 2", in: lines) == ["Hi.", "That is good."])
     #expect(SpeakerNamesView.exampleTexts(of: "Speaker 3", in: lines) == [])
 }
+
+@Test func theSavedTranscriptGivesBackItsTurnsAndItsNumberedSpeakers() {
+    var notes = notes()
+    notes.lines.append(Line(speaker: "Sarah", start: 3730, text: "Hi."))
+    notes.lines.append(Line(speaker: "Speaker 1", start: 3735, text: "Let us start."))
+    notes.lines.append(Line(speaker: "Speaker 2", start: 3740, text: "Yes."))
+    let turns = MeetingNotes.turns(ofTranscript: notes.transcriptMarkdown)
+    #expect(turns.map(\.speaker) == ["Speaker 1", "Me", "Sarah", "Speaker 1", "Speaker 2"])
+    #expect(turns.map(\.text) == ["Hello all.", "Morning.", "Hi.", "Let us start.", "Yes."])
+    #expect(MeetingNotes.numberedSpeakers(in: turns) == ["Speaker 1", "Speaker 2"])
+}
+
+@Test func aNameCannotHaveMarkdownBold() {
+    #expect(MeetingNotes.renaming("**Speaker 1**", names: ["Speaker 1": "*Sarah*"]) == "**Sarah**")
+}
+
+@Test func renameChangesTheSavedFilesAndLeavesTheOtherSpeakers() throws {
+    var notes = notes()
+    notes.lines.append(Line(speaker: "Speaker 2", start: 3740, text: "Yes."))
+    notes.participants = ["Sarah", "Daniel"]
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try notes.summaryMarkdown.write(to: folder.appending(path: MeetingNotes.summaryFile), atomically: true, encoding: .utf8)
+    try notes.transcriptMarkdown.write(to: folder.appending(path: MeetingNotes.transcriptFile), atomically: true, encoding: .utf8)
+
+    MeetingNotes.rename(in: folder, names: ["Speaker 1": "Sarah", "Speaker 2": ""])
+
+    let summary = try String(contentsOf: folder.appending(path: MeetingNotes.summaryFile), encoding: .utf8)
+    #expect(summary.contains("**Sarah** — Send the job descriptions"))
+    let transcript = try String(contentsOf: folder.appending(path: MeetingNotes.transcriptFile), encoding: .utf8)
+    #expect(MeetingNotes.numberedSpeakers(in: MeetingNotes.turns(ofTranscript: transcript)) == ["Speaker 2"])
+    #expect(MeetingNotes.participants(ofPrep: notes.prepMarkdown!) == ["Sarah", "Daniel"])
+}

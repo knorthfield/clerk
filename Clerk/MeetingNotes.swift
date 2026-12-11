@@ -140,13 +140,53 @@ struct MeetingNotes {
         lines.map { "\($0.speaker): \($0.text)" }.joined(separator: "\n")
     }
 
-    /// Replaces numbered speaker labels with names, everywhere in the file.
+    /// Replaces numbered speaker labels with names, everywhere in the file. The labels are markdown
+    /// bold, so a name cannot have `*`.
     static func renaming(_ markdown: String, names: [String: String]) -> String {
         var result = markdown
-        for (label, name) in names where !name.trimmingCharacters(in: .whitespaces).isEmpty {
+        for (label, name) in names {
+            let name = name.replacing("*", with: "").trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { continue }
             let number = label.replacing("Speaker ", with: "")
-            result = result.replacing(try! Regex("\\bSpeaker \(number)\\b"), with: name.trimmingCharacters(in: .whitespaces))
+            result = result.replacing(try! Regex("\\bSpeaker \(number)\\b"), with: name)
         }
         return result
+    }
+
+    /// Puts the names in the summary and the transcript of a saved meeting.
+    static func rename(in folder: URL, names: [String: String]) {
+        for file in [summaryFile, transcriptFile] {
+            let url = folder.appending(path: file)
+            guard let markdown = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            try? renaming(markdown, names: names).write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// The turns of a saved transcript (the format of `transcriptMarkdown`). `start` is the time of day.
+    static func turns(ofTranscript markdown: String) -> [Line] {
+        var turns: [Line] = []
+        var isText = false
+        for line in markdown.split(separator: "\n", omittingEmptySubsequences: false) {
+            if let match = line.wholeMatch(of: /\*\*(.+)\*\* \((\d{2}):(\d{2}):(\d{2})\)/) {
+                let start = TimeInterval(Int(match.2)! * 3600 + Int(match.3)! * 60 + Int(match.4)!)
+                turns.append(Line(speaker: String(match.1), start: start, text: ""))
+                isText = true
+            } else if isText {
+                turns[turns.count - 1].text = String(line)
+                isText = false
+            }
+        }
+        return turns
+    }
+
+    /// The speakers that still have a number and no name ("Speaker 2"), in the sequence they first speak.
+    static func numberedSpeakers(in lines: [Line]) -> [String] {
+        var seen: Set<String> = []
+        return lines.map(\.speaker).filter { $0.wholeMatch(of: /Speaker \d+/) != nil && seen.insert($0).inserted }
+    }
+
+    /// The participants in a saved prep file.
+    static func participants(ofPrep markdown: String) -> [String] {
+        Prep.lines(of: PrepTemplate.sections(of: markdown)?.participants ?? "")
     }
 }
