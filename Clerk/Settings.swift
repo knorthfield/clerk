@@ -36,7 +36,7 @@ struct SettingsView: View {
                         .fixedSize()
                     }
                 } footer: {
-                    Text("One markdown file per meeting, in \(displayPath).")
+                    Text("One folder per meeting, in \(displayPath).")
                         .foregroundStyle(.secondary)
                 }
             }

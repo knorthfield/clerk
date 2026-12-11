@@ -4,7 +4,8 @@
 
 # Clerk
 
-A meeting note taker and coach for macOS, in one window. It works with all online meeting apps
+A meeting note taker and coach for macOS, in one window: your meetings in the sidebar, and the
+prep or a meeting's notes beside it. It works with all online meeting apps
 (Zoom, Teams, Meet, FaceTime and others), because it records the sound of your Mac, not the
 meeting app.
 
@@ -16,8 +17,8 @@ meeting app.
   the open ones at the top, and the ones you covered ticked below. People do not
   see the panel when you share your screen.
 - **Get the notes.** Clerk only records during the meeting. When you stop, the window comes back,
-  Clerk transcribes the recording (about a minute for an hour), and you pick who each speaker was
-  from your participants. Each meeting gets its own folder in your notes folder, named with the
+  Clerk transcribes the recording (about a minute for an hour), and the notes show. At the top,
+  **Who spoke?** lets you pick who each speaker was from your participants. Each meeting gets its own folder in your notes folder, named with the
   date and time it started, then the title that Apple Intelligence gives it with the summary, for
   example `2026-11-24 1000 Product launch/`:
   - `summary.md`: summary, decisions, action items and talking points
@@ -26,7 +27,9 @@ meeting app.
   - `prep.md`: participants, agenda and prep notes
   - `me.m4a` and `others.m4a`: the recordings of your microphone and of the other people
 
-  The window shows the summary and the transcript.
+  The window shows the summary and the transcript. The sidebar lists all the meetings in your notes
+  folder, newest first. Open an old meeting at any time to read it, or to name the speakers that
+  still have a number.
 
 Everything runs on your Mac. Your meetings do not go to the internet.
 
@@ -60,8 +63,9 @@ Or download `Clerk.zip` from the [latest release](https://github.com/knorthfield
 3. Click a talking point when you cover it, to tick it. Click again to untick it.
    If you added participants, tap a name in the panel when that person talks. After the meeting,
    Clerk uses your taps to fill in the speakers' names.
-4. Click **Stop** in the panel. After a short time, pick the speakers' names, and the notes show.
-5. Click **New Meeting** (⌘N) to go back to the prep.
+4. Click **Stop** in the panel. After a short time, the notes show. In **Who spoke?** at the top,
+   pick the speakers' names and click **Save Names**. You can also do this later.
+5. Click a meeting in the sidebar to read its notes. Click **New Meeting** (⌘N) to go back to the prep.
 
 The notes go to `~/Documents/Clerk`. Change the folder in **Clerk › Settings…** (⌘,). The audio of each meeting
 stays in `~/Library/Application Support/Clerk/<date and time>/` (`me.caf` and `others.caf`).
